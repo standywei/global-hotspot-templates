@@ -1,0 +1,188 @@
+{
+  "name": "车载露营需求收集_去重分类与人工确认回复",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "car-camping-demand",
+        "responseMode": "onReceived",
+        "responseData": "allEntries",
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "表单Webhook接收",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "car-camping-demand"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 标准化字段并按「联系方式+型号+需求类型」去重（跨执行持久化保存在 StaticData）\nconst staticData = $getWorkflowStaticData('global');\nif (!Array.isArray(staticData.seenKeys)) staticData.seenKeys = [];\n\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body && typeof item.json.body === 'object' ? item.json.body : item.json;\n  const contact = String(body.contact || '').trim();\n  const model = String(body.model || '').trim();\n  const painPoint = String(body.pain_point || '').trim();\n  const intent = String(body.intent || '').trim();\n  const qty = Number(body.qty || 0);\n\n  const dedupeKey = `${contact.toLowerCase()}|${model.toLowerCase()}|${intent.toLowerCase()}`;\n  if (!model || !contact) {\n    out.push({ json: { ...body, status: 'invalid_missing_fields', dedupeKey } });\n    continue;\n  }\n  if (staticData.seenKeys.includes(dedupeKey)) {\n    out.push({ json: { contact, model, painPoint, intent, qty, status: 'duplicate', dedupeKey } });\n    continue;\n  }\n  staticData.seenKeys.push(dedupeKey);\n  if (staticData.seenKeys.length > 5000) {\n    staticData.seenKeys = staticData.seenKeys.slice(-5000);\n  }\n  out.push({ json: { contact, model, painPoint, intent, qty, status: 'new', dedupeKey, approved: Boolean(body.approved) } });\n}\nreturn out;"
+      },
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "标准化与去重",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-new",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "new",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "仅保留新需求",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 按车型/露营装备与意向分类，并生成回复草稿（严禁自动发送）\nreturn $input.all().map(item => {\n  const d = item.json;\n  const text = `${d.model} ${d.painPoint} ${d.intent}`.toLowerCase();\n\n  let category = '待人工细分';\n  if (/特斯拉|tesla|比亚迪|byd|车载|车|扶手|水杯架|中控/.test(text)) {\n    category = '车载拓展配件';\n  } else if (/露营|天幕|营灯|折叠椅|蛋卷桌|收纳/.test(text)) {\n    category = '露营拓展配件';\n  }\n\n  let track = 'C端手搓/咨询';\n  if (/代理|招商|分销|合作/.test(text)) {\n    track = '代理商咨询';\n  } else if (/moq|定制|批量|贴牌|logo/.test(text) || d.qty >= 20) {\n    track = '小批量定制报价';\n  }\n\n  const replyDraft = [\n    `你好，已收到你提交的「${d.model}」需求（分类：${category} / ${track}）。`,\n    d.painPoint ? `你提到的痛点「${d.painPoint}」我们已记录，会优先评估是否适合耐高温 3D 打印改良或定制收纳方案。` : '我们会评估该型号的结构改良与小批量定制可行性。',\n    track === '代理商咨询'\n      ? '稍后人工核对后，会把《一页纸招商方案》发给你。说明：方案内 ¥199 / ¥45 均为示例待核，最终以打样与书面核价为准。'\n      : '稍后人工核对数量与工艺后，给你对应回复或 MOQ 报价参考（注：此前视频/方案中 ¥199 / ¥45 为示例待核，最终以实际核价为准）。'\n  ].join('\\n');\n\n  return {\n    json: {\n      ...d,\n      category,\n      track,\n      replyDraft,\n      reviewStatus: 'pending_human_approval',\n      approved: false\n    }\n  };\n});"
+      },
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "分类与生成回复草稿",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111105",
+      "name": "人工确认开关",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1100, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 占位发送节点：仅当人工将 approved 改为 true 后才会走到这里。\n// 正式使用时可替换为你的微信/邮件/Telegram/企业微信发送节点。\nreturn $input.all().map(item => ({\n  json: {\n    sendStatus: 'ready_to_send_placeholder',\n    to: item.json.contact,\n    category: item.json.category,\n    track: item.json.track,\n    message: item.json.replyDraft,\n    note: '未实际对外发送；请在此处接入你的真实发送通道节点'\n  }\n}));"
+      },
+      "id": "11111111-1111-4111-8111-111111111106",
+      "name": "发送回复（占位）",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 停在草稿箱，等待人工审核确认\nreturn $input.all().map(item => ({\n  json: {\n    reviewStatus: 'awaiting_human_review',\n    contact: item.json.contact,\n    model: item.json.model,\n    category: item.json.category,\n    track: item.json.track,\n    replyDraft: item.json.replyDraft,\n    instruction: '人工审核通过后，再触发发送（当前已拦截，不会自动外发）'\n  }\n}));"
+      },
+      "id": "11111111-1111-4111-8111-111111111107",
+      "name": "待人工确认草稿",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 320]
+    }
+  ],
+  "connections": {
+    "表单Webhook接收": {
+      "main": [
+        [
+          {
+            "node": "标准化与去重",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "标准化与去重": {
+      "main": [
+        [
+          {
+            "node": "仅保留新需求",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "仅保留新需求": {
+      "main": [
+        [
+          {
+            "node": "分类与生成回复草稿",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "分类与生成回复草稿": {
+      "main": [
+        [
+          {
+            "node": "人工确认开关",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "人工确认开关": {
+      "main": [
+        [
+          {
+            "node": "发送回复（占位）",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "待人工确认草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "11111111-1111-4111-8111-111111111199"
+}
