@@ -4,6 +4,10 @@
 payback, DIY SCADA alarm board, and plant-light buying checklists
 (simulated examples labelled).
 
+**[Tools We Use in Our Checklists & Teardowns](amazon-picks.md)** — product
+link slots matching our checklists and teardown notes.
+*As an Amazon Associate I earn from qualifying purchases.*
+
 Free n8n demand-collection workflow (dedupe + classify + human-confirm reply) from the video.
 
 - `n8n_demand_workflow.json` — import into n8n
