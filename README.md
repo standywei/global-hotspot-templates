@@ -1,16 +1,11 @@
-# Global Hotspot in 1 Minute — Free Templates
+# Global Hotspot in 1 Minute — Templates & Picks
 
-**[Free Energy Checklists](free-energy-checklists.md)** — solar + battery
-payback, DIY SCADA alarm board, and plant-light buying checklists
-(simulated examples labelled).
+每天一分钟拆一条全球热点与创意产品。
 
 **[Tools We Use in Our Checklists & Teardowns](amazon-picks.md)** — product
 link slots matching our checklists and teardown notes.
 *As an Amazon Associate I earn from qualifying purchases.*
 
-Free n8n demand-collection workflow (dedupe + classify + human-confirm reply) from the video.
-
-- `n8n_demand_workflow.json` — import into n8n
-- `n8n_demand_workflow_guide.md` — import guide
-
-No credentials included; add your own. Human confirmation gate on by default.
+能源技术清单已迁至 [energy-hosting-toolkit](https://github.com/standywei/energy-hosting-toolkit)，
+AI+能源课程实验已迁至 [ai-energy-course-labs](https://github.com/standywei/ai-energy-course-labs)。
+旧文件保留跳转说明，原链接不断。
